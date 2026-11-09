@@ -1,0 +1,41 @@
+# Which Factors Best Predict Uber and Lyft Prices?
+
+## Group
+Kyle, Gioanna
+
+## Changes since the proposal
+We narrowed the question to how much held-out RMSE each feature group (distance, ride type, time, route, weather) adds to a linear price model, and whether that ranking differs between Uber and Lyft. Surge is now secondary. We replaced the random 80/20 split with a chronological split, because repeated quotes make random splits optimistic (OLS RMSE 2.91 random vs 3.90 chronological on the same non-test rows). We added Ridge, and preprocessing now sits inside a Pipeline/ColumnTransformer.
+
+## Data
+Raw data: 693,071 quotes x 10 columns; 6,276 weather readings x 8 columns. We dropped 55,095 rows with missing price (all Uber "Taxi") and 5 exact duplicates, leaving 637,971 rows (330,568 Uber, 307,403 Lyft). Weather was joined by pickup area, using the latest reading at most 2 h before each quote. Six unmatched rows were imputed in-fold; blank rain was set to 0. The target is price. There are 12 inputs (distance; product; hour and weekday; source and destination; six weather variables), giving 69 encoded predictors. Excluded: surge_multiplier (leakage), id, product_id and cab_type (redundant). The data covers 18 dates, Nov 25 - Dec 18, 2018.
+
+## Split
+Deterministic split by whole dates:
+- Development: Nov 25 - Dec 9 (11 dates, 403,108 rows, 63.2%)
+- Validation: Dec 12 - 15 (4 dates, 127,151 rows, 19.9%)
+- Untouched test: Dec 16 - 18 (3 dates, 107,712 rows, 16.9%)
+Tuning uses three expanding-window CV folds inside development, each validated on a 2-date block and trained only on earlier dates. random_state=42 is used for the bootstrap.
+
+## Baseline
+The baseline is unregularized LinearRegression with imputation, scaling and one-hot encoding fitted in-fold. Ridge was tuned over alpha in {1e-4, 1e-3, 0.01, 0.1, 1, 10, 100, 1000, 10000} by mean time-ordered CV RMSE. Selected alpha = 1000 (CV RMSE 2.738 vs 2.781 for OLS).
+
+## Result
+Validation period, with paired day-block bootstrap 95% CIs (2,000 resamples):
+- OLS: RMSE 3.899, MAE 2.315, R2 0.846, CI [3.495, 4.253]
+- Ridge: RMSE 3.924, MAE 2.310, R2 0.844, CI [3.512, 4.279]
+Ridge is worse than OLS by 0.025 RMSE (paired CI [0.016, 0.032]), so OLS remains the baseline. With 4 validation days, the CIs are rough.
+
+## Issues found
+- The two ride files differ only in time_stamp; the .csv timestamps appear shuffled. We used the .txt copy, pending provenance checks.
+- surge_multiplier was excluded as leakage.
+- There are date gaps (Dec 5-8, 10-11), partial days, and about 740 repeated quotes per route-product pair.
+- Surge is Lyft-only: 17,175 of 253,547 Lyft quotes (6.77%) vs 0 for Uber (non-test dates). Higher validation surge (12-17%) raises Lyft error.
+
+## Next steps
+- Kyle: per-platform models, Ridge re-tuning, bootstrap CIs for all comparisons.
+- Gioanna: confirm the timestamp file, weather sensitivity checks, Lyft surge analysis.
+- Both: drop-one and add-one feature-group ablations by platform, visualizations, drafting.
+The test set is scored once, last.
+
+## Code
+[Insert notebook/repository link]

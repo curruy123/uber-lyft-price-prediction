@@ -1,0 +1,254 @@
+
+==========================================================================================
+A. INSPECT RAW DATA
+==========================================================================================
+rides shape: (693071, 10)
+distance            float64
+cab_type                str
+time_stamp            int64
+destination             str
+source                  str
+price               float64
+surge_multiplier    float64
+id                      str
+product_id              str
+name                    str
+
+weather shape: (6276, 8)
+temp          float64
+location          str
+clouds        float64
+pressure      float64
+rain          float64
+time_stamp      int64
+humidity      float64
+wind          float64
+
+Weather already merged into rides file? False
+
+Missing values (rides):
+ distance                0
+cab_type                0
+time_stamp              0
+destination             0
+source                  0
+price               55095
+surge_multiplier        0
+id                      0
+product_id              0
+name                    0
+
+Missing values (weather):
+ temp             0
+location         0
+clouds           0
+pressure         0
+rain          5382
+time_stamp       0
+humidity         0
+wind             0
+
+Missing price by platform/product:
+ cab_type  name
+Uber      Taxi    55095
+
+==========================================================================================
+A. CLEANING
+==========================================================================================
+  dropped  55,095  price missing (Uber 'Taxi' product returns no fare)
+  dropped       5  exact duplicate quote (all fields equal except id)
+rows before cleaning: 693,071   after: 637,971   dropped: 55,100
+
+Remaining rows that share (timestamp, route, product, distance) with another row: 2
+distinct routes: 72; route x product combos: 864; quotes per combo: median 740, min 672, max 818
+distinct (route, product, distance) combos: 24,684
+
+==========================================================================================
+A. TIME FEATURES AND DATE COVERAGE
+==========================================================================================
+earliest quote (UTC): 2018-11-26 03:40:46.318000+00:00 | (Boston): 2018-11-25 22:40:46.318000-05:00
+latest   quote (UTC): 2018-12-18 19:15:10.943000+00:00 | (Boston): 2018-12-18 14:15:10.943000-05:00
+distinct calendar dates (Boston time): 18
+              weekday   rows   uber   lyft first_quote last_quote
+date                                                             
+2018-11-25     Sunday    432    432      0       22:40      23:55
+2018-11-26     Monday  42472  32752   9720       00:03      23:57
+2018-11-27    Tuesday  58314  29154  29160       00:00      20:12
+2018-11-28  Wednesday  87282  43542  43740       02:31      23:57
+2018-11-29   Thursday  41154  20562  20592       00:17      23:58
+2018-11-30     Friday  41904  20952  20952       00:02      23:58
+2018-12-01   Saturday  41472  20736  20736       00:02      23:58
+2018-12-02     Sunday  41472  20736  20736       00:02      23:58
+2018-12-03     Monday  41328  20664  20664       00:02      23:58
+2018-12-04    Tuesday   3168   1584   1584       00:02      01:48
+2018-12-09     Sunday   4110   2022   2088       18:06      21:41
+2018-12-12  Wednesday   2880   1440   1440       22:25      23:55
+2018-12-13   Thursday  41327  20664  20663       00:00      23:55
+2018-12-14     Friday  41472  20736  20736       00:00      23:55
+2018-12-15   Saturday  41472  20736  20736       00:00      23:55
+2018-12-16     Sunday  41472  20736  20736       00:00      23:55
+2018-12-17     Monday  41472  20736  20736       00:00      23:55
+2018-12-18    Tuesday  24768  12384  12384       00:00      14:15
+
+Observations per platform:
+ cab_type
+Uber    330568
+Lyft    307403
+
+==========================================================================================
+A. WEATHER MERGE (backward as-of by pickup neighbourhood)
+==========================================================================================
+weather duplicates on (location, time_stamp): 0
+rain missing: 5382 of 6276 -> recorded only when it rained; treated as 0 inside the pipeline
+weather range (UTC): 2018-11-26 03:40:44+00:00 to 2018-12-18 18:45:02+00:00
+weather locations == ride sources: True
+rows with a weather reading within 0 days 02:00:00: 637,965 (100.00%); unmatched: 6 (kept; imputed in-fold)
+age of attached weather reading (minutes):
+ count    637965.0
+mean         22.6
+std          16.9
+min           0.0
+25%           9.0
+50%          20.1
+75%          35.2
+max          60.4
+unmatched rows by date:
+ date
+2018-12-12    6
+
+==========================================================================================
+A. INPUT COLUMNS
+==========================================================================================
+raw columns: ['distance', 'cab_type', 'time_stamp', 'destination', 'source', 'price', 'surge_multiplier', 'id', 'product_id', 'name']
+excluded / not used as predictors:
+  price             target
+  surge_multiplier  LEAKAGE: multiplies the quoted price (price is computed from it); Lyft-only
+  id                random quote identifier
+  product_id        1:1 duplicate of `name` (kept `name`)
+  cab_type          deterministic function of product `name` (perfectly collinear); used for reporting/stratifying
+  time_stamp        raw epoch; used only to derive date/hour/dow and for splitting
+predictor groups: {'distance': ['distance'], 'ride type': ['name'], 'time': ['hour', 'dow'], 'route': ['source', 'destination'], 'weather': ['temp', 'clouds', 'pressure', 'rain', 'humidity', 'wind']}
+input columns before encoding: 12
+
+==========================================================================================
+B. CHRONOLOGICAL SPLIT
+==========================================================================================
+      first_date   last_date  n_dates    rows    pct
+part                                                
+dev   2018-11-25  2018-12-09       11  403108  63.19
+val   2018-12-12  2018-12-15        4  127151  19.93
+test  2018-12-16  2018-12-18        3  107712  16.88
+The split is deterministic (fixed calendar dates); random_state=42 is used only for the bootstrap and the random-split diagnostic.
+
+Time-ordered CV folds within development period:
+  fold 1: train 2018-11-25..2018-11-29 (5 dates, 229,654 rows)  -> validate ['2018-11-30', '2018-12-01'] (83,376 rows)
+  fold 2: train 2018-11-25..2018-12-01 (7 dates, 313,030 rows)  -> validate ['2018-12-02', '2018-12-03'] (82,800 rows)
+  fold 3: train 2018-11-25..2018-12-03 (9 dates, 395,830 rows)  -> validate ['2018-12-04', '2018-12-09'] (7,278 rows)
+
+==========================================================================================
+C. MODELS
+==========================================================================================
+encoded predictor columns (fit on development data, drop-first one-hot): 69
+model      alpha   fold1   fold2   fold3  mean_fold_rmse  pooled_rmse
+  OLS        NaN 3.05977 3.16309 2.11882         2.78056      3.07647
+Ridge     0.0001 3.05977 3.16309 2.11882         2.78056      3.07647
+Ridge     0.0010 3.05977 3.16309 2.11882         2.78056      3.07647
+Ridge     0.0100 3.05977 3.16308 2.11882         2.78056      3.07646
+Ridge     0.1000 3.05972 3.16302 2.11882         2.78052      3.07641
+Ridge     1.0000 3.05924 3.16242 2.11882         2.78016      3.07589
+Ridge    10.0000 3.05460 3.15676 2.11884         2.77674      3.07089
+Ridge   100.0000 3.02006 3.12105 2.11923         2.75345      3.03687
+Ridge  1000.0000 2.96803 3.10718 2.13985         2.73835      3.00587
+Ridge 10000.0000 4.16323 3.96940 2.84867         3.66043      4.02408
+
+selected alpha (lowest mean fold RMSE; ties -> first/smallest): 1000
+
+==========================================================================================
+C. FIT ON FULL DEVELOPMENT PERIOD, SCORE ON VALIDATION PERIOD
+==========================================================================================
+development (training) RMSE: OLS 2.5555, Ridge 2.5869
+                           RMSE     MAE     R2
+Linear regression (OLS)  3.8994  2.3154  0.846
+Ridge (alpha=1000)       3.9240  2.3098  0.844
+max |coef_OLS - coef_Ridge| = 1.439949
+
+validation metrics by platform (same pooled model):
+ platform model     n   RMSE    MAE     R2
+    Lyft   OLS 63575 4.6465 2.6628 0.8174
+    Lyft Ridge 63575 4.6792 2.6668 0.8148
+    Uber   OLS 63576 2.9699 1.9679 0.8862
+    Uber Ridge 63576 2.9835 1.9527 0.8852
+
+==========================================================================================
+D. PAIRED DAY-BLOCK BOOTSTRAP
+==========================================================================================
+per-day validation RMSE:
+                 n  rmse_ols  rmse_ridge
+date                                   
+2018-12-12   2880    2.0596      2.0902
+2018-12-13  41327    3.6672      3.6996
+2018-12-14  41472    4.3643      4.3904
+2018-12-15  41472    3.7249      3.7405
+2000 resamples of 4 validation days (seed 42); distinct day-multisets drawn: 35
+OLS   RMSE 95% CI: [3.4949 4.2527]
+Ridge RMSE 95% CI: [3.5118 4.2787]
+Ridge - OLS RMSE difference 95% CI: [0.016078 0.032065] | share of resamples where Ridge is better: 0.000
+
+                                    Model  Validation RMSE    MAE    R2    95% RMSE CI
+Linear regression (OLS, course baseline)           3.8994 2.3154 0.846 [3.495, 4.253]
+           Ridge regression (alpha=1000)           3.9240 2.3098 0.844 [3.512, 4.279]
+
+==========================================================================================
+D2. DIAGNOSTIC: random 80/20 split on development+validation rows only (test excluded)
+==========================================================================================
+random-split OLS: {'RMSE': 2.9066, 'MAE': 1.868, 'R2': 0.903}
+
+==========================================================================================
+E. SURGE AUDIT (dev + validation dates; test-period labels not inspected)
+==========================================================================================
+surge_multiplier values by platform:
+ cab_type  surge_multiplier
+Lyft      1.00                236372
+          1.25                  9145
+          1.50                  4160
+          1.75                  1960
+          2.00                  1766
+          2.50                   132
+          3.00                    12
+Uber      1.00                276712
+
+surge-positive: 17,175 of 530,259 (3.24%)
+          surge_n       n    pct
+cab_type                        
+Lyft        17175  253547  6.774
+Uber            0  276712  0.000
+
+             Lyft_surge  Uber_surge   Lyft_n   Uber_n  Lyft_pct part
+date                                                               
+2018-11-25         NaN         0.0      NaN    432.0       NaN  dev
+2018-11-26      1685.0         0.0   9720.0  32752.0     17.34  dev
+2018-11-27       890.0         0.0  29160.0  29154.0      3.05  dev
+2018-11-28       200.0         0.0  43740.0  43542.0      0.46  dev
+2018-11-29       600.0         0.0  20592.0  20562.0      2.91  dev
+2018-11-30       900.0         0.0  20952.0  20952.0      4.30  dev
+2018-12-01      1585.0         0.0  20736.0  20736.0      7.64  dev
+2018-12-02      1775.0         0.0  20736.0  20736.0      8.56  dev
+2018-12-03       865.0         0.0  20664.0  20664.0      4.19  dev
+2018-12-04         0.0         0.0   1584.0   1584.0      0.00  dev
+2018-12-09        55.0         0.0   2088.0   2022.0      2.63  dev
+2018-12-12        85.0         0.0   1440.0   1440.0      5.90  val
+2018-12-13      2450.0         0.0  20663.0  20664.0     11.86  val
+2018-12-14      3495.0         0.0  20736.0  20736.0     16.85  val
+2018-12-15      2590.0         0.0  20736.0  20736.0     12.49  val
+
+Lyft surge by product:
+                sum   size    mean
+name                             
+Lux           3435  42258  0.0813
+Lux Black     3435  42258  0.0813
+Lux Black XL  3435  42259  0.0813
+Lyft          3435  42258  0.0813
+Lyft XL       3435  42258  0.0813
+Shared           0  42256  0.0000
+
+Done.

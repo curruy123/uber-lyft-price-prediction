@@ -34,7 +34,7 @@ DATA_DIR=data python src/verify_ols_numpy.py
 The split uses fixed calendar dates (Boston time). `random_state=42` applies to the bootstrap and to the random-split diagnostic.
 
 ## Final results (test period Dec 16–18, 2018, scored once on Nov 30, 2026)
-Models refit on Nov 25–Dec 15. RMSE in dollars with paired 95% day-block bootstrap intervals (only 3 test days, so the intervals are rough).
+Models refit on Nov 25–Dec 15. RMSE in dollars with paired 95% day-block bootstrap intervals. **The test period has only three days:** resampling three days cannot reliably capture broader day-to-day variation, even with 107,712 test quotes, so treat every test interval as a rough guide.
 
 | Model | Test RMSE | Δ vs. pooled OLS baseline |
 |---|---|---|
@@ -53,7 +53,7 @@ Increase in test RMSE when each group is removed from the final model:
 | Time | −0.053 [−0.345, 0.063] | −0.045 [−0.283, 0.142] |
 | Weather | −0.052 [−0.238, 0.022] | −0.082 [−0.321, 0.045] |
 
-No Lyft − Uber difference in these increases excludes zero. Full tables: `outputs/final/`.
+Every Lyft − Uber difference in these increases has an interval that includes zero, so the platform differences are **unresolved** (not shown to be equal). Ridge minus OLS for the final specification is −0.015 [−0.059, +0.023], also unresolved. Recorded surge multipliers above one appear only for Lyft, so surge cannot be compared across platforms; surge-priced quotes produce 70.7% of Lyft's test squared error. The `status` / `Δ status` columns in `outputs/final/` label each comparison. Full tables: `outputs/final/`.
 
 ## Checkpoint results (validation period Dec 12–15, 2018; test period Dec 16–18 untouched)
 | Model | RMSE | MAE | R² | 95% day-block CI |

@@ -1,0 +1,15 @@
+platform,group,quantity,estimate,interval,interval_excludes_0
+Uber,Pooled OLS (checkpoint baseline),absolute RMSE,2.496000458578056,"[2.081, 2.823]",
+Uber,Per-platform OLS + type x distance,absolute RMSE,2.0215057397595393,"[1.446, 2.438]",
+Uber,ride type,removal delta RMSE,5.974802766655641,"[+5.506, +6.483]",True
+Uber,distance,removal delta RMSE,1.2296880633588665,"[+1.103, +1.510]",True
+Uber,route,removal delta RMSE,0.028645283143760913,"[-0.002, +0.042]",False
+Uber,weather,removal delta RMSE,-0.05151966497066307,"[-0.238, +0.022]",False
+Uber,time,removal delta RMSE,-0.05339451162336406,"[-0.345, +0.063]",False
+Lyft,Pooled OLS (checkpoint baseline),absolute RMSE,3.4156804297610677,"[2.509, 4.299]",
+Lyft,Per-platform OLS + type x distance,absolute RMSE,3.0981306938034265,"[2.012, 4.080]",
+Lyft,ride type,removal delta RMSE,6.165034738927007,"[+5.770, +6.941]",True
+Lyft,distance,removal delta RMSE,1.1587348585264552,"[+0.964, +1.503]",True
+Lyft,route,removal delta RMSE,0.02946428146735247,"[+0.021, +0.039]",True
+Lyft,time,removal delta RMSE,-0.04514803590504135,"[-0.283, +0.142]",False
+Lyft,weather,removal delta RMSE,-0.08200034329676598,"[-0.321, +0.045]",False

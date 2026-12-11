@@ -7,6 +7,8 @@ Kyle & Gioanna, Applied Machine Learning (UPenn). This repository contains the b
 ## Layout
 | Path | Contents |
 |---|---|
+| `notebooks/Uber_Lyft_Final_Submission.ipynb` | **Final submission notebook (v4)**, executed, with outputs. Reproduces the frozen analysis unchanged and adds audit and reporting checks: the two-file timestamp audit, paired comparisons against the course baseline, day-block intervals for the Lyft surge breakdown, the paper's four-panel figure, a complete daily surge table, and assertions that every reported paper value is reproduced |
+| `outputs/final_submission/` | Tables and figures written by the final submission notebook |
 | `src/final_analysis.py` | **Final analysis**: timestamp check, per-platform OLS with a ride type × distance interaction, mean-price predictors, ridge, feature-group ablation per platform with paired day-block bootstrap intervals and single-day differences, surge error breakdown, and the once-only test evaluation (Dec 16–18) |
 | `notebooks/final_analysis.ipynb` | Same code as a notebook, executed, with real outputs and figures (also runs in Colab: upload `cab_rides.txt` and `weather.csv`, then Run all) |
 | `src/build_final_notebook.py` | Rebuilds the executed final notebook from the script |
@@ -24,7 +26,9 @@ Kyle & Gioanna, Applied Machine Learning (UPenn). This repository contains the b
 ```bash
 pip install -r requirements.txt
 # put data files in data/ (see data/README.md)
-# final analysis (about 3 minutes; writes outputs/final/ and the executed notebook)
+# final submission notebook: in Colab upload cab_rides.txt and weather.csv (optionally cab_rides.csv
+# for the two-file timestamp audit), then Run all; it writes outputs/ (committed copy: outputs/final_submission/)
+# final analysis script (about 3 minutes; writes outputs/final/ and the executed notebook)
 DATA_DIR=data OUT_DIR=outputs/final python src/build_final_notebook.py
 python src/paper_figure.py
 # baseline checkpoint
@@ -34,7 +38,9 @@ DATA_DIR=data python src/verify_ols_numpy.py
 The split uses fixed calendar dates (Boston time). `random_state=42` applies to the bootstrap and to the random-split diagnostic.
 
 ## Final results (test period Dec 16–18, 2018, scored once on Nov 30, 2026)
-Models refit on Nov 25–Dec 15. RMSE in dollars with paired 95% day-block bootstrap intervals (only 3 test days, so the intervals are rough).
+The final submission notebook reproduces every number below exactly (its paper-value checks all pass) and adds day-block intervals for the Lyft surge breakdown: test RMSE $9.806 [6.977, 10.987] for surge-priced quotes vs. $1.740 [1.607, 1.953] for the rest, with surge quotes producing 70.7% [37.7%, 83.9%] of Lyft's squared error. Pooled vs. per-platform interaction OLS on test: −0.002 [−0.026, +0.016], unresolved.
+
+Models refit on Nov 25–Dec 15. RMSE in dollars with paired 95% day-block bootstrap intervals. **The test period has only three days:** resampling three days cannot reliably capture broader day-to-day variation, even with 107,712 test quotes, so treat every test interval as a rough guide.
 
 | Model | Test RMSE | Δ vs. pooled OLS baseline |
 |---|---|---|
@@ -53,7 +59,7 @@ Increase in test RMSE when each group is removed from the final model:
 | Time | −0.053 [−0.345, 0.063] | −0.045 [−0.283, 0.142] |
 | Weather | −0.052 [−0.238, 0.022] | −0.082 [−0.321, 0.045] |
 
-No Lyft − Uber difference in these increases excludes zero. Full tables: `outputs/final/`.
+Every Lyft − Uber difference in these increases has an interval that includes zero, so the platform differences are **unresolved** (not shown to be equal). Ridge minus OLS for the final specification is −0.015 [−0.059, +0.023], also unresolved. Recorded surge multipliers above one appear only for Lyft, so surge cannot be compared across platforms; surge-priced quotes produce 70.7% of Lyft's test squared error. The `status` / `Δ status` columns in `outputs/final/` label each comparison. Full tables: `outputs/final/`.
 
 ## Checkpoint results (validation period Dec 12–15, 2018; test period Dec 16–18 untouched)
 | Model | RMSE | MAE | R² | 95% day-block CI |

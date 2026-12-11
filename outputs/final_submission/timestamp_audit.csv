@@ -1,0 +1,2 @@
+txt_shared_timestamps,txt_single_route_fraction,csv_shared_timestamps,csv_single_route_fraction,matching_non_timestamp_fields,same_timestamp_multiset,ids_with_changed_timestamp,total_ids,csv_duplicates
+109958,0.9815020280470725,109958,0.004383491878717329,True,True,693042,693071,71

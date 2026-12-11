@@ -79,6 +79,12 @@ def metrics(y, p):
     return {"RMSE": rmse(y, p), "MAE": float(mean_absolute_error(y, p)), "R2": float(r2_score(y, p))}
 
 
+def verdict(lo, hi):
+    """Describe a paired difference by its 95% interval: resolved only if the interval excludes zero.
+    An interval that includes zero leaves the difference unresolved; it does not show a tie."""
+    return "interval excludes zero" if (lo > 0 or hi < 0) else "unresolved (interval includes zero)"
+
+
 def section(t):
     print("\n" + "=" * 90 + f"\n{t}\n" + "=" * 90)
 
@@ -407,6 +413,8 @@ print("selected Ridge alpha (lowest mean fold RMSE):", best_alpha)
 Refit every model on all development dates and score December 12-15. Intervals resample whole
 validation days (paired: every model sees the same resampled days). The `Δ vs pooled OLS` column is
 the paired RMSE difference from the checkpoint baseline, listed with the four single-day differences.
+`Δ status` says whether its interval excludes zero; a difference whose interval includes zero is
+unresolved, not a tie.
 """
 
 section("C. VALIDATION (fit on development, score Dec 12-15)")
@@ -445,6 +453,7 @@ def model_table(train, evalset, eval_dates, draws):
                 daily = np.sqrt(t[f"sse_{c}"] / t.n) - np.sqrt(t[f"sse_{base}"] / t.n)
                 row["Δ vs pooled OLS"] = f"{rmse(g.price, g[c]) - rmse(g.price, g[base]):+.3f} [{lo:+.3f}, {hi:+.3f}]"
                 row["single-day Δ"] = ", ".join(f"{x:+.3f}" for x in daily)
+                row["Δ status"] = verdict(lo, hi)
         rows.append(row)
     # Does Ridge beat OLS for the final specification? Paired difference, same resampled days.
     names = list(models)
@@ -452,9 +461,10 @@ def model_table(train, evalset, eval_dates, draws):
     t = day_sse(ev, [c_ols, c_ridge], eval_dates)
     d = boot_rmse(t, c_ridge, draws) - boot_rmse(t, c_ols, draws)
     daily = np.sqrt(t[f"sse_{c_ridge}"] / t.n) - np.sqrt(t[f"sse_{c_ols}"] / t.n)
+    lo, hi = np.percentile(d, [2.5, 97.5])
     print(f"Ridge minus OLS ({FINAL_NAME}): {rmse(ev.price, ev[c_ridge]) - rmse(ev.price, ev[c_ols]):+.3f} "
-          f"[{np.percentile(d, 2.5):+.3f}, {np.percentile(d, 97.5):+.3f}]; single days: "
-          + ", ".join(f"{x:+.3f}" for x in daily))
+          f"[{lo:+.3f}, {hi:+.3f}]; single days: " + ", ".join(f"{x:+.3f}" for x in daily)
+          + f" -> {verdict(lo, hi)}")
     return pd.DataFrame(rows), ev
 
 
@@ -538,7 +548,10 @@ interaction if it involves that group) and is refit on the same development quot
 **RMSE without the group minus RMSE with all groups**, in dollars; positive means the group helped,
 given the other inputs. Each interval is listed with the four single-day changes and the rows per
 date; changes under one cent are flagged as practically negligible however narrow their interval.
-The last columns give the Lyft minus Uber difference in each change, with a paired interval.
+The last columns give the Lyft minus Uber difference in each change, with a paired interval. A
+`status` of "unresolved" means the interval includes zero: the data do not settle the difference,
+which is not the same as showing the platforms are equal. Recorded surge is Lyft-only, so it is
+reported beside the platform comparison but never compared across platforms.
 """
 
 section("F. FEATURE-GROUP ABLATION")
@@ -566,7 +579,8 @@ def run_ablation(train, evalset, eval_dates, draws, interaction=FINAL_INTERACTIO
                          "interval_excludes_0": bool(lo > 0 or hi < 0),
                          "under_1_cent": bool(abs(delta) < 0.01),
                          "single_day_deltas": ", ".join(f"{x:+.4f}" for x in daily),
-                         "rows_per_day": ", ".join(str(int(n)) for n in t.n)})
+                         "rows_per_day": ", ".join(str(int(n)) for n in t.n),
+                         "status": verdict(lo, hi)})
     out = pd.DataFrame(rows)
     out["rank"] = out.groupby("platform").delta_rmse.rank(ascending=False).astype(int)
     diff = []
@@ -575,13 +589,22 @@ def run_ablation(train, evalset, eval_dates, draws, interaction=FINAL_INTERACTIO
         point = (out.query("platform == 'Lyft' and group == @g").delta_rmse.item()
                  - out.query("platform == 'Uber' and group == @g").delta_rmse.item())
         lo, hi = np.percentile(d, [2.5, 97.5])
-        diff.append({"group": g, "lyft_minus_uber": point, "ci_low": lo, "ci_high": hi})
+        diff.append({"group": g, "lyft_minus_uber": point, "ci_low": lo, "ci_high": hi, "status": verdict(lo, hi)})
     return out.sort_values(["platform", "rank"]), pd.DataFrame(diff)
+
+
+def platform_summary(gap, label):
+    """One line on the Lyft-minus-Uber comparison, with the Lyft-only surge field beside it."""
+    n_open = int(gap.status.str.startswith("unresolved").sum())
+    print(f"{label}: {n_open} of {len(gap)} Lyft-minus-Uber differences are unresolved (interval includes zero). "
+          f"Recorded surge multipliers above one appear only for Lyft ({int(byp.loc['Lyft', 'surge_n']):,} Lyft vs "
+          f"{int(byp.loc['Uber', 'surge_n']):,} Uber quotes on dev+val dates), so surge cannot be compared across platforms.")
 
 
 ablation, platform_gap = run_ablation(dev, val, VAL_DATES, VAL_DRAWS)
 show(ablation.round(4))
 show(platform_gap.round(4))
+platform_summary(platform_gap, "Validation")
 ablation.to_csv(f"{OUT}/val_ablation_per_platform.csv", index=False)
 platform_gap.to_csv(f"{OUT}/val_ablation_platform_gap.csv", index=False)
 
@@ -600,7 +623,7 @@ cent) fit on one axis.
 INK, MUTED, GRID, BLUE = "#191919", "#666666", "#e6e6e6", "#257de0"
 
 
-def ablation_figure(abl, title, path, period="validation"):
+def ablation_figure(abl, title, path, period="validation", note=None):
     order = list(abl.query("platform == 'Uber'").sort_values("rank").group)   # Uber order on both panels
     days_all = np.concatenate([[float(x) for x in s.split(",")] for s in abl.single_day_deltas])
     lo = min(abl.ci_low.min(), days_all.min())
@@ -641,6 +664,8 @@ def ablation_figure(abl, title, path, period="validation"):
                plt.Rectangle((0, 0), 1, 1, color="#f2f2f2", label="Under one cent")]
     fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=8.5,
                bbox_to_anchor=(0.5, -0.04))
+    if note:
+        fig.text(0.5, -0.09, note, ha="center", fontsize=8.5, color=INK, style="italic")
     if title:
         fig.suptitle(title, x=0.01, ha="left", fontsize=11.5, color=INK)
     fig.tight_layout(rect=(0, 0.06, 1, 1))
@@ -657,7 +682,8 @@ Frozen on 2026-11-30 before scoring: per-platform OLS + ride type x distance as 
 (interaction chosen by development CV), the five groups above, Dec 12 kept as its own bootstrap day,
 and the reporting plan in Parts 4-6. The test dates were then scored once. Every model is refit on development plus validation dates and scored on December
 16-18 with the same functions used above. With three test dates (one ending at 14:15) only ten
-distinct day-resamples exist, so the intervals are rough.
+distinct day-resamples exist. Resampling three days cannot reliably capture broader day-to-day
+variation, even with more than 100,000 test quotes, so every test interval is a rough guide.
 """
 
 if SCORE_TEST:
@@ -665,6 +691,8 @@ if SCORE_TEST:
     trainval = pd.concat([dev, val])
     test_draws = np.random.default_rng(SEED).integers(0, len(TEST_DATES), size=(N_BOOT, len(TEST_DATES)))
     print("test rows per date:", test.groupby("date").size().to_dict())
+    print(f"NOTE: only {len(TEST_DATES)} test dates. Day-block intervals resample these dates alone, so they cannot "
+          f"reliably capture broader day-to-day variation, even with {len(test):,} quotes.")
     table2_test, test_pred = model_table(trainval, test, TEST_DATES, test_draws)
     show(table2_test.round(3))
     table2_test.to_csv(f"{OUT}/table2_test_models.csv", index=False)
@@ -674,10 +702,12 @@ if SCORE_TEST:
     ablation_test, gap_test = run_ablation(trainval, test, TEST_DATES, test_draws)
     show(ablation_test.round(4))
     show(gap_test.round(4))
+    platform_summary(gap_test, "Test")
     ablation_test.to_csv(f"{OUT}/test_ablation_per_platform.csv", index=False)
     gap_test.to_csv(f"{OUT}/test_ablation_platform_gap.csv", index=False)
     ablation_figure(ablation_test, f"Change in RMSE when each feature group is removed ({FINAL_NAME}, test Dec 16-18)",
-                    f"{OUT}/fig_ablation_test.png", period="test")
+                    f"{OUT}/fig_ablation_test.png", period="test",
+                    note="Only three test days: intervals cannot reliably capture broader day-to-day variation.")
 else:
     print("Test dates not scored. Set SCORE_TEST = True once, after the analysis is frozen.")
 
@@ -687,5 +717,7 @@ All numbers come from the files in `outputs/`; earlier text quoting $2.975 or $5
 the shuffled-timestamp file and should be replaced. Points to cover: the timestamp check (Section
 2.2), partial dates (Dec 12 is 90 minutes), the Lyft-only surge field and its share of Lyft error
 (Section 5.2), repeated quotes, one city over three weeks, and that drop-one changes measure
-predictive contribution given the other groups, not causal effects.
+predictive contribution given the other groups, not causal effects. Describe ridge-OLS and
+Lyft-Uber differences whose intervals include zero as unresolved, not as ties, and keep the
+three-test-day limitation beside every test interval.
 """
